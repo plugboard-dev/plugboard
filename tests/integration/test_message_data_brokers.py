@@ -67,6 +67,33 @@ _DRAIN_POLL_WAIT = 2  # seconds per SQS long poll (also a natural settle between
 _DEPTH_CHECK_RETRIES = 3
 _DEPTH_CHECK_INTERVAL = 2.0
 _READ_TIMEOUT = 60.0
+# Brokers may return a partial batch from a poll even when more messages are available,
+# so the reader can collect its records before a foreign message is ever pulled. The
+# reader discards (acks) non-matching messages on every poll, so a few bounded sweeps
+# after the read let it finish the discards; a leftover matching message is never
+# acked by a sweep and still fails the emptiness checks.
+_EMPTY_SWEEPS = 3
+_SWEEP_PAUSE_SECONDS = 1.0
+
+
+async def _sweep_aws_leftovers(reader: AWSSQSDataReader, queue_url: str, region: str) -> None:
+    """Gives the reader extra polls to discard foreign messages a partial batch missed."""
+    for _ in range(_EMPTY_SWEEPS):
+        if not await _aws_queue_depth(queue_url, region):
+            return
+        await reader._receive()  # Discards and deletes any foreign messages it polls.
+        await asyncio.sleep(_SWEEP_PAUSE_SECONDS)
+
+
+async def _sweep_gcp_leftovers(
+    reader: GCPPubSubDataReader, project_id: str, subscription_id: str
+) -> None:
+    """Gives the reader extra polls to discard foreign messages a partial batch missed."""
+    for _ in range(_EMPTY_SWEEPS):
+        if not _gcp_subscription_undelivered(project_id, subscription_id):
+            return
+        await reader._receive()  # Discards and acks any foreign messages it polls.
+        await asyncio.sleep(_SWEEP_PAUSE_SECONDS)
 
 
 def _broker_env_keys() -> list[str]:
@@ -298,7 +325,9 @@ async def test_aws_sns_sqs_round_trip(broker_env: None, job_id_ctx: str) -> None
         await write_records(writer, writer_channels, RECORDS)
         received = await read_records(reader, len(RECORDS))
         assert sorted((record["x"], record["y"]) for record in received) == EXPECTED
-        # The reader acknowledged every record, so nothing should remain on the queue.
+        # The reader acknowledged every record and discarded the foreign noise; the
+        # sweep covers a partial batch having deferred the noise past the read.
+        await _sweep_aws_leftovers(reader, queue_url, region)
         await _assert_aws_queue_empty(queue_url, region)
     finally:
         await other_writer.destroy()
@@ -355,9 +384,10 @@ async def test_gcp_pubsub_round_trip(broker_env: None, job_id_ctx: str) -> None:
         await write_records(writer, writer_channels, RECORDS)
         received = await read_records(reader, len(RECORDS))
         assert sorted((record["x"], record["y"]) for record in received) == EXPECTED
-        # The reader acknowledged every record, so the subscription should already be
-        # empty. Checked before the finally cleanup drains it, so leftover messages are
-        # caught rather than silently removed.
+        # The reader acknowledged every record and discarded the foreign noise; the
+        # sweep covers a partial batch having deferred the noise past the read. Checked
+        # before the finally cleanup drains it, so leftovers are caught, not removed.
+        await _sweep_gcp_leftovers(reader, project_id, subscription_id)
         assert _gcp_subscription_undelivered(project_id, subscription_id) == 0, (
             "PubSub subscription not empty after the round trip"
         )
