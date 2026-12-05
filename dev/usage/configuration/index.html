@@ -16,7 +16,7 @@
         <link rel="prev" href="../../examples/tutorials/tuning-a-process/">
       
       
-        <link rel="next" href="../ai/">
+        <link rel="next" href="../message-data/">
       
       
         
@@ -465,6 +465,8 @@ What's new: 🚀 we've open-sourced Plugboard - please <a href="https://github.c
       
         
       
+        
+      
     
     
     
@@ -874,6 +876,23 @@ What's new: 🚀 we've open-sourced Plugboard - please <a href="https://github.c
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Message brokers">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#message-data-brokers" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Message data brokers
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -891,6 +910,34 @@ What's new: 🚀 we've open-sourced Plugboard - please <a href="https://github.c
   
 </nav>
       
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../message-data/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Message Data
+  
+
+    
+  </span>
+  
+  
+
+      </a>
     </li>
   
 
@@ -2438,6 +2485,23 @@ What's new: 🚀 we've open-sourced Plugboard - please <a href="https://github.c
     </span>
   </a>
   
+    <nav class="md-nav" aria-label="Message brokers">
+      <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#message-data-brokers" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Message data brokers
+      
+    </span>
+  </a>
+  
+</li>
+        
+      </ul>
+    </nav>
+  
 </li>
       
         <li class="md-nav__item">
@@ -2527,6 +2591,37 @@ What's new: 🚀 we've open-sourced Plugboard - please <a href="https://github.c
 </tr>
 </tbody>
 </table>
+<p>These brokers carry data <em>between components</em> within a run. To read or write records
+through an external broker as part of the model itself, see
+<a href="../message-data/">Message Data</a>.</p>
+<h3 id="message-data-brokers">Message data brokers</h3>
+<p>The message data components (<a class="autorefs autorefs-internal" title="            MessageDataReader" href="../../api/library/library/#plugboard.library.MessageDataReader"><code>MessageDataReader</code></a> /
+<a class="autorefs autorefs-internal" title="            MessageDataWriter" href="../../api/library/library/#plugboard.library.MessageDataWriter"><code>MessageDataWriter</code></a> and their broker
+implementations) take connection details as constructor arguments, falling back to the
+environment below when they are not supplied:</p>
+<table>
+<thead>
+<tr>
+<th>Option Name</th>
+<th>Description</th>
+<th>Default Value</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>GCP_PUBSUB_PROJECT_ID</code></td>
+<td>GCP project for PubSub topics and subscriptions</td>
+<td></td>
+</tr>
+<tr>
+<td><code>AWS_REGION</code></td>
+<td>AWS region for SQS and SNS clients</td>
+<td></td>
+</tr>
+</tbody>
+</table>
+<p>Note that <code>AWS_REGION</code> is also read by the AWS SDK itself, so setting it affects both
+Plugboard's defaults and the credential/endpoint resolution of the underlying client.</p>
 <h2 id="job-id">Job ID</h2>
 <p>Each plugboard run has a unique job ID associated with it. This is used to: track state for each run; and separate data messages between runs when using a message broker. Typically, a run would be started without explicitly setting the job ID, in which case a unique job ID will be created automatically. However, there are instances when it may be desirable to specify the job ID, such as stopping a run and resuming the same run later with the existing persisted state. In these scenarios the job ID can be set with the below environment variable which will then be used by any <code>StateBackend</code>, <code>Process</code> and <code>Component</code> while the value is set.</p>
 <table>
