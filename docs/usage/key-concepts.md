@@ -72,8 +72,10 @@ class DynamicSource(Component):
         super().__init__(**kwargs)
         self.io = IO(
             outputs={"ready": bool, **{name: int for name in fields}},
+            initial_values=self._initial_values,
             input_events=self.io.input_events,
             output_events=self.io.output_events,
+            event_field_coverage=self.io.event_field_coverage,
             namespace=self.name,
             component=self,
             runtime_validation="deep",
@@ -86,6 +88,10 @@ class DynamicSource(Component):
         for field in self._fields:
             setattr(self, field, 42)
 ```
+
+Rebuilding `self.io` replaces the class-level declaration, so the example
+carries over initial values and event field coverage. Pass through any other
+class-level `IO` settings the component relies on.
 
 Keep constructor arguments serializable when using YAML configuration or JSON
 state backends. The example accepts a list of names and constructs the Python
