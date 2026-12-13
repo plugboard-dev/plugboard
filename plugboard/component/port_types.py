@@ -48,25 +48,63 @@ def _check_hint(hint: _t.Any) -> None:
             _check_hint(arg)
         return
     if origin in _CONTAINERS:
-        arity = _CONTAINERS[origin]
-        if arity is not None and args and len(args) != arity:
-            raise IOSetupError(f"Invalid port type arguments: {hint!r}")
-        if origin is tuple and len(args) == 2 and args[1] is Ellipsis:
-            args = args[:1]
-        for arg in args:
-            _check_hint(arg)
+        _check_container_args(hint, origin, args)
         return
-    if (
-        isinstance(hint, type)
-        and not _t.is_typeddict(hint)
-        and not getattr(hint, "_is_protocol", False)
-        and origin is None
-    ):
+    if _is_plain_class(hint, origin):
         return
     raise IOSetupError(
         f"Unsupported port type {hint!r}; use Any, a Python class, a union, "
         "or list/dict/tuple/set/frozenset types"
     )
+
+
+def _check_container_args(hint: _t.Any, origin: _t.Any, args: tuple[_t.Any, ...]) -> None:
+    _check_arity(hint, origin, args)
+    for arg in _container_elements(origin, args):
+        _check_hint(arg)
+
+
+def _check_arity(hint: _t.Any, origin: _t.Any, args: tuple[_t.Any, ...]) -> None:
+    arity = _CONTAINERS[origin]
+    if arity is not None and args and len(args) != arity:
+        raise IOSetupError(f"Invalid port type arguments: {hint!r}")
+
+
+def _container_elements(origin: _t.Any, args: tuple[_t.Any, ...]) -> tuple[_t.Any, ...]:
+    if origin is tuple and len(args) == 2 and args[1] is Ellipsis:
+        return args[:1]
+    return args
+
+
+def _is_plain_class(hint: _t.Any, origin: _t.Any) -> bool:
+    return (
+        isinstance(hint, type)
+        and not _t.is_typeddict(hint)
+        and not getattr(hint, "_is_protocol", False)
+        and origin is None
+    )
+
+
+def _normalize_hint(hint: _t.Any) -> _t.Any:
+    if hint is None:
+        return type(None)
+    return tuple if hint is _t.Tuple else hint
+
+
+def _combine_all(results: list[bool | None]) -> bool | None:
+    if False in results:
+        return False
+    if None in results:
+        return None
+    return True
+
+
+def _combine_any(results: list[bool | None]) -> bool | None:
+    if True in results:
+        return True
+    if None in results:
+        return None
+    return False
 
 
 def is_assignable(source: _t.Any, target: _t.Any) -> bool | None:
@@ -75,20 +113,25 @@ def is_assignable(source: _t.Any, target: _t.Any) -> bool | None:
     Mutable containers are invariant; tuple and frozenset are covariant.
     Any and bare generic types leave compatibility unknown.
     """
-    source = type(None) if source is None else (tuple if source is _t.Tuple else source)
-    target = type(None) if target is None else (tuple if target is _t.Tuple else target)
+    source, target = _normalize_hint(source), _normalize_hint(target)
     if source is _t.Any or target is _t.Any:
         return None
     if source == target:
         return True
+    return _union_or_container_assignable(source, target)
+
+
+def _union_or_container_assignable(source: _t.Any, target: _t.Any) -> bool | None:
+    if _t.get_origin(source) in _UNIONS:
+        return _combine_all([is_assignable(arg, target) for arg in _t.get_args(source)])
+    if _t.get_origin(target) in _UNIONS:
+        return _combine_any([is_assignable(source, arg) for arg in _t.get_args(target)])
+    return _container_assignable(source, target)
+
+
+def _container_assignable(source: _t.Any, target: _t.Any) -> bool | None:
     source_origin, target_origin = _t.get_origin(source), _t.get_origin(target)
     source_args, target_args = _t.get_args(source), _t.get_args(target)
-    if source_origin in _UNIONS:
-        results = [is_assignable(arg, target) for arg in source_args]
-        return False if False in results else (None if None in results else True)
-    if target_origin in _UNIONS:
-        results = [is_assignable(source, arg) for arg in target_args]
-        return True if True in results else (None if None in results else False)
     source_cls, target_cls = source_origin or source, target_origin or target
     if not issubclass(source_cls, target_cls):
         return False
@@ -104,17 +147,26 @@ def is_assignable(source: _t.Any, target: _t.Any) -> bool | None:
         return _tuple_assignable(source_args, target_args)
     if len(source_args) != len(target_args):
         return None
-    results = []
+    return _elementwise_assignable(source_cls, source_args, target_args)
+
+
+def _elementwise_assignable(
+    source_cls: _t.Any, source_args: tuple[_t.Any, ...], target_args: tuple[_t.Any, ...]
+) -> bool | None:
+    results: list[bool | None] = []
     for src, dst in zip(source_args, target_args):
         results.append(is_assignable(src, dst))
         if source_cls in (list, dict, set):
             results.append(is_assignable(dst, src))
-    return False if False in results else (None if None in results else True)
+    return _combine_all(results)
+
+
+def _is_variadic(args: tuple[_t.Any, ...]) -> bool:
+    return len(args) == 2 and args[1] is Ellipsis
 
 
 def _tuple_assignable(source: tuple[_t.Any, ...], target: tuple[_t.Any, ...]) -> bool | None:
-    source_variadic = len(source) == 2 and source[1] is Ellipsis
-    target_variadic = len(target) == 2 and target[1] is Ellipsis
+    source_variadic, target_variadic = _is_variadic(source), _is_variadic(target)
     if target_variadic:
         elements = source[:1] if source_variadic else source
         results = [is_assignable(arg, target[0]) for arg in elements]
@@ -122,7 +174,7 @@ def _tuple_assignable(source: tuple[_t.Any, ...], target: tuple[_t.Any, ...]) ->
         return False
     else:
         results = [is_assignable(src, dst) for src, dst in zip(source, target)]
-    return False if False in results else (None if None in results else True)
+    return _combine_all(results)
 
 
 def compile_validator(hint: _t.Any, *, deep: bool) -> _Validator:
@@ -139,18 +191,7 @@ def compile_validator(hint: _t.Any, *, deep: bool) -> _Validator:
         )
 
     if origin in _UNIONS:
-        validators = [compile_validator(arg, deep=deep) for arg in args]
-
-        def validate_union(value: _t.Any, path: str) -> None:
-            for validate in validators:
-                try:
-                    validate(value, path)
-                    return
-                except ValidationError:
-                    pass
-            fail(value, path)
-
-        return validate_union
+        return _compile_union_validator(args, deep, fail)
 
     cls = origin or hint
     validators = (
@@ -177,3 +218,18 @@ def compile_validator(hint: _t.Any, *, deep: bool) -> _Validator:
                 validators[0](item, f"{path}[{index}]")
 
     return validate
+
+
+def _compile_union_validator(args: tuple[_t.Any, ...], deep: bool, fail: _Validator) -> _Validator:
+    validators = [compile_validator(arg, deep=deep) for arg in args]
+
+    def validate_union(value: _t.Any, path: str) -> None:
+        for validate in validators:
+            try:
+                validate(value, path)
+                return
+            except ValidationError:
+                pass
+        fail(value, path)
+
+    return validate_union
