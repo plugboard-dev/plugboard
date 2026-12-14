@@ -45,6 +45,7 @@ We're going to use the [`LLMChat`][plugboard.library.LLMChat] to access OpenAI:
 
 1. `LLMChat` can use [structured output](https://docs.llamaindex.ai/en/stable/understanding/extraction/structured_llms/) to process the LLM response into a known format. Here we define a Pydantic model that specifies everything we're expecting back.
 2. Setting `expand_response = True` will unpack `location`, `latitude` and `longitude` into separate outputs on the component.
+3. The LLM model is passed explicitly: LlamaIndex's default (`gpt-3.5-turbo`) has been [deprecated by OpenAI](https://platform.openai.com/docs/deprecations), so always specify a current model.
 
 !!! info
     To run this tutorial you'll need an API key for [OpenAI](https://platform.openai.com/docs/quickstart). Set the `OPENAI_API_KEY` environment variable to provide it to the model.
@@ -62,6 +63,8 @@ We can now define a component to query a weather API and get temperature and win
 
 !!! info
     See how we used `self._logger` to record log messages. All Plugboard [`Component`][plugboard.component.Component] objects have a [structlog](https://www.structlog.org/) logger on the `_logger` attribute. See [configuration](../../../usage/configuration/) for more information on configuring the logging.
+
+`WeatherAPI` owns its HTTP client and closes it in `destroy`. HTTP status and transport failures are logged and emit `None` for both weather outputs, so a failed request cannot reuse weather from the previous location. Invalid response data raises an error instead of silently producing a result.
 
 ### Putting it all together
 

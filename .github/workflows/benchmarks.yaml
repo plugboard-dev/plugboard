@@ -5,9 +5,14 @@ on:
     types:
       - opened
       - synchronize
+      - reopened
 
 env:
   UV_MALWARE_CHECK: "1"
+
+concurrency:
+  group: benchmarks-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
 
 jobs:
   benchmark:
@@ -23,13 +28,14 @@ jobs:
       - name: Checkout branch
         uses: actions/checkout@v4
         with:
+          ref: ${{ github.event.pull_request.head.sha }}
           path: pr
 
-      - name: Checkout main
+      - name: Checkout base
         uses: actions/checkout@v4
         with:
-          ref: main
-          path: main
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: base
 
       - name: Install python
         uses: actions/setup-python@v5
@@ -40,46 +46,58 @@ jobs:
         uses: astral-sh/setup-uv@v4
         with:
           enable-cache: true
-          cache-dependency-glob: "main/uv.lock"
+          cache-dependency-glob: "base/uv.lock"
 
-      - name: Setup benchmarks
+      - name: Use the PR benchmark suite for both revisions
         run: |
-          echo "BASE_SHA=$(echo ${{ github.event.pull_request.base.sha }} | cut -c1-8)" >> $GITHUB_ENV
-          echo "HEAD_SHA=$(echo ${{ github.event.pull_request.head.sha }} | cut -c1-8)" >> $GITHUB_ENV
-          echo "PR_COMMENT=$(mktemp)" >> $GITHUB_ENV
+          mv base/tests/benchmark original-benchmarks
+          cp -R pr/tests/benchmark base/tests/benchmark
 
       - name: Run benchmarks on PR
         working-directory: ./pr
-        run: |
-          uv sync --group test
-          uv run pytest --benchmark-only --benchmark-save=pr
+        run: uv run --group test pytest tests/benchmark --benchmark-only --benchmark-json=../pr.json
 
-      - name: Run benchmarks on main
-        working-directory: ./main
-        continue-on-error: true
-        run: |
-          uv sync --group test
-          uv run pytest --benchmark-only --benchmark-save=base
+      - name: Run the same benchmarks on base
+        working-directory: ./base
+        run: uv run --group test pytest tests/benchmark --benchmark-only --benchmark-json=../base.json
 
-      - name: Compare results
-        continue-on-error: false
-        run: |
-          uvx pytest-benchmark compare **/.benchmarks/**/*.json | tee cmp_results
-
-          echo 'Benchmark comparison for [`${{ env.BASE_SHA }}`](${{ github.event.repository.html_url }}/commit/${{ github.event.pull_request.base.sha }}) (base) vs [`${{ env.HEAD_SHA }}`](${{ github.event.repository.html_url }}/commit/${{ github.event.pull_request.head.sha }}) (PR)' >> pr_comment
-          echo '```' >> pr_comment
-          cat cmp_results >> pr_comment
-          echo '```' >> pr_comment
-          cat pr_comment > ${{ env.PR_COMMENT }}
-      
-      - name: Comment on PR
+      - name: Update benchmark comment on PR
+        if: github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]'
         uses: actions/github-script@v7
         with:
-          github-token: ${{ secrets.GITHUB_TOKEN }}
           script: |
-            github.rest.issues.createComment({
-              issue_number: context.issue.number,
-              owner: context.repo.owner,
-              repo: context.repo.repo,
-              body: require('fs').readFileSync('${{ env.PR_COMMENT }}').toString()
+            const { readFileSync } = require('node:fs');
+            const results = file => JSON.parse(readFileSync(file, 'utf8')).benchmarks;
+            const base = new Map(results('base.json').map(b => [b.fullname, b.stats.median]));
+            const pr = context.payload.pull_request;
+            const marker = '<!-- plugboard-benchmarks -->';
+            const lines = [
+              marker,
+              `Benchmark comparison for ${pr.base.sha.slice(0, 8)} (base) vs ${pr.head.sha.slice(0, 8)} (PR)`,
+              '',
+              'Median times in milliseconds. Positive changes mean slower execution.',
+              '',
+              '| Case | Base | PR | Change |',
+              '| --- | ---: | ---: | ---: |',
+            ];
+            for (const { fullname, name, stats } of results('pr.json')) {
+              const before = base.get(fullname);
+              if (!before) throw new Error(`Missing baseline for ${fullname}`);
+              const change = (stats.median / before - 1) * 100;
+              const label = name.replace(/^test_benchmark_process\[(.*)\]$/, '$1');
+              lines.push(`| ${label} | ${(before * 1000).toFixed(2)} | ${(stats.median * 1000).toFixed(2)} | ${change.toFixed(1)}% |`);
+            }
+            const body = lines.join('\n');
+            const issue = { ...context.repo, issue_number: context.issue.number };
+            const comments = await github.paginate(github.rest.issues.listComments, {
+              ...issue, per_page: 100
             });
+            const previous = comments.findLast(c =>
+              c.user?.login === 'github-actions[bot]' &&
+              (c.body?.startsWith(marker) || c.body?.startsWith('Benchmark comparison for ['))
+            );
+            if (previous) {
+              await github.rest.issues.updateComment({ ...context.repo, comment_id: previous.id, body });
+            } else {
+              await github.rest.issues.createComment({ ...issue, body });
+            }
