@@ -38,7 +38,7 @@ plugboard:
         object_name: trajectory
         field_type: arg
         field_name: velocity
-        lower: 0
+        lower: 1
         upper: 100
       num_samples: 40
       mode: max
