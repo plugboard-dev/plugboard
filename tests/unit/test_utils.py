@@ -3,7 +3,9 @@
 
 import pytest
 import ray
+import ray.cloudpickle
 
+from plugboard.component import Component
 from plugboard.exceptions import RegistryError
 from plugboard.utils import (
     ClassRegistry,
@@ -116,6 +118,12 @@ def test_registry_default_key() -> None:
     RegistryA.add(A1)
     with pytest.raises(RegistryError):
         RegistryA.get("A1")
+
+
+def test_component_actor_serialization() -> None:
+    """Ray must serialize nested methods even when Pydantic holds a rebuild lock."""
+    actor = build_actor_wrapper(Component)
+    ray.cloudpickle.dumps(actor)
 
 
 @pytest.mark.asyncio

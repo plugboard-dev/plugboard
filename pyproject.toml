@@ -104,6 +104,8 @@ docs = [
     "mkdocs-jupyter>=0.25.1,<1",
     "mkdocs-material>=9.5,<10",
     "mkdocstrings[python]>=0.25,<2",
+    # mkdocstrings calls Highlight without the md argument required since 12.
+    "pymdown-extensions<12",
 ]
 all = [
     { include-group = "dev" },
