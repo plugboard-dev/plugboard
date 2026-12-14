@@ -9,6 +9,7 @@ from types import ModuleType
 from unittest.mock import patch
 
 import httpx2
+from optuna.distributions import IntDistribution
 from optuna.trial import FixedTrial
 import pytest
 
@@ -47,7 +48,7 @@ async def test_ray_iterator_sequence(monkeypatch: pytest.MonkeyPatch, tmp_path: 
 
 
 def test_custom_trial_reaches_trajectory(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Run the tuner's real objective with two fixed suggestions and inspect components."""
+    """Run the tuner's real objective with fixed suggestions and inspect components."""
     module = tutorial(monkeypatch, "006_optimisation", "hello_tuner")
     config = _read_yaml(TUTORIALS / "006_optimisation/model-with-tuner-custom.yaml")
     tuner = _build_tuner(config)
@@ -63,11 +64,13 @@ def test_custom_trial_reaches_trajectory(monkeypatch: pytest.MonkeyPatch) -> Non
 
     objective = tuner._build_objective({}, spec)
     metrics = []
-    for angle, velocity in [(20, 40), (60, 80)]:
+    for angle, velocity in [(0, 1), (20, 40), (60, 80)]:
         trial = FixedTrial(
             {"component.trajectory.arg.angle": angle, "component.trajectory.arg.velocity": velocity}
         )
         module.custom_space(trial)
+        velocity_range = trial.distributions["component.trajectory.arg.velocity"]
+        assert velocity_range == IntDistribution(low=max(1, angle), high=100)
         with patch.object(ProcessBuilder, "build", side_effect=capture):
             result = objective(trial.params)
         trajectory = built[-1].components["trajectory"]
@@ -81,7 +84,7 @@ def test_custom_trial_reaches_trajectory(monkeypatch: pytest.MonkeyPatch) -> Non
         metric = result["component.max-height.field.max_y"]
         assert metric == pytest.approx(expected)
         metrics.append(metric)
-    assert metrics[0] != metrics[1]
+    assert metrics[0] == 0 < metrics[1] < metrics[2]
 
 
 @pytest.mark.parametrize("failure", ["status", "transport"])

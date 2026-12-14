@@ -44,14 +44,17 @@ class Random(Component):
 
     io = IOController(outputs=["value"])
 
-    def __init__(self, iters: int = 50, **kwargs: _t.Unpack[ComponentArgsDict]) -> None:
+    def __init__(
+        self, iters: int = 50, seed: int | None = None, **kwargs: _t.Unpack[ComponentArgsDict]
+    ) -> None:
         super().__init__(**kwargs)
+        self._rng = random.Random(seed)
         self.max_iters = iters
         self.completed_iters = 0
 
     async def step(self) -> None:
         self.completed_iters += 1
-        self.value = random.random()
+        self.value = self._rng.random()
         if self.completed_iters >= self.max_iters:
             await self.io.close()
 # --8<-- [end:source-component]
@@ -126,7 +129,7 @@ class CollectLow(Component):
 async def main() -> None:
     # --8<-- [start:main]
     components = [
-        Random(name="random-generator"),
+        Random(name="random-generator", seed=42),
         FindHighLowValues(name="find-high-low", low_limit=0.2, high_limit=0.8),
         CollectHigh(name="collect-high"),
         CollectLow(name="collect-low"),

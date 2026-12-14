@@ -108,7 +108,7 @@ def test_notebook_sources_and_links(notebook: Path) -> None:
     links = []
     for index, cell in enumerate(cells):
         source = "".join(cell["source"])
-        links.extend(re.findall(r"https://colab.research.google.com/github/[^)\s]+", source))
+        links.extend(re.findall(r"https://colab\.research\.google\.com/github/[^)\s]+", source))
         if cell["cell_type"] == "code":
             # IPython handles shell commands, magics, and top-level await.
             from IPython.core.interactiveshell import InteractiveShell

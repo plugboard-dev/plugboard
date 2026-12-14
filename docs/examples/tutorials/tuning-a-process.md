@@ -98,7 +98,7 @@ These conditional search space functions are supported by Ray Tune and can be de
 
 If your search space function accepts an argument named `spec`, Plugboard will pass the [`ProcessSpec`][plugboard.schemas.ProcessSpec] to it. This allows you to inspect the process definition when creating the parameter space, which is useful for example to use the process or component parameters to influence the search space.
 
-For example, the following search space makes the velocity depend on the angle:
+The example below uses the angle as the minimum velocity, with a lower bound of 1 even at zero degrees. This keeps the denominator in the trajectory equation nonzero.
 ```python
 --8<-- "examples/tutorials/006_optimisation/hello_tuner.py:custom_search_space"
 ```

@@ -76,7 +76,7 @@ def custom_space(trial: Trial) -> dict[str, _t.Any] | None:
     """Defines a custom search space for Optuna."""
     angle = trial.suggest_int("component.trajectory.arg.angle", 0, 90)
     # Make velocity depend on angle
-    trial.suggest_int("component.trajectory.arg.velocity", angle, 100)
+    trial.suggest_int("component.trajectory.arg.velocity", max(1, angle), 100)
 # --8<-- [end:custom_search_space]
 
 
@@ -124,7 +124,7 @@ if __name__ == "__main__":
                 object_name="trajectory",
                 field_type="arg",
                 field_name="velocity",
-                lower=0,
+                lower=1,
                 upper=100,
             ),
         ],
