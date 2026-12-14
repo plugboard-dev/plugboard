@@ -57,24 +57,23 @@ async def test_missing_connections() -> None:
     assert not logs, "Logs indicate missing connection"
 
 
-@pytest.mark.asyncio
-async def test_component_validation() -> None:
+@pytest.mark.parametrize("output", ["y", "name"])
+def test_component_validation(output: str) -> None:
     """Tests that invalid components are detected."""
 
     class NoSuperCall(Component):
-        io = IO(inputs=["x"], outputs=["y"])
+        io = IO(inputs=["x"], outputs=[output])
 
         def __init__(*args: _t.Any, **kwargs: _t.Any) -> None:
             pass
 
         async def step(self) -> None:
-            self.y = self.x
+            setattr(self, output, self.x)
 
     with pytest.raises(exceptions.ValidationError, match="forget to call super"):
-        process = LocalProcess(
+        LocalProcess(
             components=[A(name="a", iters=10), NoSuperCall(name="test-no-super")],
             connectors=[
                 AsyncioConnector(spec=ConnectorSpec(source="a.out_1", target="test-no-super.x"))
             ],
         )
-        await process.init()

@@ -239,7 +239,8 @@ class Component(ABC, ExportMixin):
     def id(self) -> str:
         """Unique ID for `Component`."""
         try:
-            return self.name
+            # An unset port called "name" must not supply a fallback ID.
+            return object.__getattribute__(self, "name")
         except AttributeError as e:
             raise ValidationError(
                 "Component invalid: did you forget to call super().__init__ in the constructor?"
