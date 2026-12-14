@@ -1,6 +1,6 @@
 """Utilties for working with Ray."""
 
-from functools import wraps
+from functools import update_wrapper
 import inspect
 import typing as _t
 
@@ -26,38 +26,39 @@ class _ActorWrapper[T]:
         setattr(self._self, key, value)
 
 
+def _copy_method_metadata(wrapper: _t.Callable, func: _t.Callable) -> _t.Callable:
+    # Ray needs the unbound signature, including self or cls. Keeping __wrapped__
+    # would also serialize the original function's globals (e.g. Pydantic's rebuild lock).
+    target = getattr(func, "__func__", func)
+    update_wrapper(wrapper, target)
+    if inspect.ismethod(func):
+        vars(wrapper)["__signature__"] = inspect.signature(target)
+        del vars(wrapper)["__wrapped__"]
+    return wrapper
+
+
 def _call_with_name(func: _t.Callable, path: tuple[str, ...]) -> _t.Callable:
-    # Use __func__ for bound methods so that @wraps sets __wrapped__ to the
-    # underlying function (which supports __signature__ assignment) rather than
-    # the bound method object (which does not).
-    wraps_target = getattr(func, "__func__", func)
     func_name = getattr(func, "__name__", "<unknown>")
 
-    @wraps(wraps_target)
     def wrapper(self: _ActorWrapper, *args: _t.Any, **kwargs: _t.Any) -> _t.Callable:
         obj = self._self
         for name in path:
             obj = getattr(obj, name)
         return getattr(obj, func_name)(*args, **kwargs)
 
-    return wrapper
+    return _copy_method_metadata(wrapper, func)
 
 
 def _call_with_name_async(func: _t.Callable, path: tuple[str, ...]) -> _t.Callable:
-    # Use __func__ for bound methods so that @wraps sets __wrapped__ to the
-    # underlying function (which supports __signature__ assignment) rather than
-    # the bound method object (which does not).
-    wraps_target = getattr(func, "__func__", func)
     func_name = getattr(func, "__name__", "<unknown>")
 
-    @wraps(wraps_target)
     async def wrapper(self: _ActorWrapper, *args: _t.Any, **kwargs: _t.Any) -> _t.Callable:
         obj = self._self
         for name in path:
             obj = getattr(obj, name)
         return await getattr(obj, func_name)(*args, **kwargs)
 
-    return wrapper
+    return _copy_method_metadata(wrapper, func)
 
 
 def _wrap_methods(obj: object, path: tuple[str, ...]) -> _t.Iterator[tuple[str, _t.Callable]]:
