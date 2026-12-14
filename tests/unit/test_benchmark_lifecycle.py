@@ -11,23 +11,36 @@ from tests.benchmark.test_benchmarking import Phase, test_benchmark_process as r
 from tests.benchmark.workloads import Workload
 
 
-@pytest.mark.parametrize("phase", ["init", "run", "lifecycle"])
-def test_benchmark_destroys_failed_process_on_its_own_loop(phase: Phase) -> None:
+@pytest.mark.parametrize(
+    "phase, failure",
+    [
+        ("init", "init"),
+        ("run", "init"),
+        ("run", "run"),
+        ("lifecycle", "init"),
+        ("lifecycle", "run"),
+        ("lifecycle", "destroy"),
+    ],
+)
+def test_benchmark_destroys_failed_process_on_its_own_loop(phase: Phase, failure: str) -> None:
     """Failed initialization/execution must clean up before the owning loop closes."""
     loops: list[asyncio.AbstractEventLoop] = []
 
     class FailingProcess:
         async def init(self) -> None:
             loops.append(asyncio.get_running_loop())
-            if phase != "run":
+            if failure == "init":
                 raise RuntimeError("initialization failed")
 
         async def run(self) -> None:
             loops.append(asyncio.get_running_loop())
-            raise RuntimeError("execution failed")
+            if failure == "run":
+                raise RuntimeError("execution failed")
 
         async def destroy(self) -> None:
             loops.append(asyncio.get_running_loop())
+            if failure == "destroy":
+                raise RuntimeError("destroy failed")
 
     workload = Mock(spec=Workload)
     workload.topology = "chain"
@@ -52,6 +65,6 @@ def test_benchmark_destroys_failed_process_on_its_own_loop(phase: Phase) -> None
     with pytest.raises(RuntimeError, match="failed"):
         run_benchmark(benchmark, workload, phase)
 
-    assert len(loops) == (3 if phase == "run" else 2)
+    assert len(loops) == (2 if failure == "init" else 3)
     assert all(loop is loops[0] for loop in loops)
     assert loops[0].is_closed()

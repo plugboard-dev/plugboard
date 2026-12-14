@@ -45,23 +45,26 @@ def test_benchmark_process(benchmark: BenchmarkFixture, workload: Workload, phas
             if phase == "run":
                 await process.init()
 
-        async def measure() -> None:
+        async def destroy_round() -> None:
             nonlocal needs_destroy
+            if process is not None and needs_destroy:
+                needs_destroy = False
+                await process.destroy()
+
+        async def measure() -> None:
             assert process is not None
             if phase == "lifecycle":
                 try:
                     await process.init()
                     await process.run()
                 finally:
-                    await process.destroy()
-                    needs_destroy = False
+                    await destroy_round()
             elif phase == "init":
                 await process.init()
             else:
                 await process.run()
 
         async def finish_round() -> None:
-            nonlocal needs_destroy
             if process is None:
                 return
             try:
@@ -70,9 +73,7 @@ def test_benchmark_process(benchmark: BenchmarkFixture, workload: Workload, phas
                 else:
                     verify(process, expected, MESSAGES)
             finally:
-                if needs_destroy:
-                    await process.destroy()
-                    needs_destroy = False
+                await destroy_round()
 
         try:
             benchmark.pedantic(
@@ -87,5 +88,4 @@ def test_benchmark_process(benchmark: BenchmarkFixture, workload: Workload, phas
                 runner.run(finish_round())
         finally:
             # Failed setup/targets also bypass pytest-benchmark's teardown callback.
-            if process is not None and needs_destroy:
-                runner.run(process.destroy())
+            runner.run(destroy_round())

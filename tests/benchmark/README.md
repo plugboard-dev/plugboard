@@ -8,8 +8,9 @@ uv run pytest tests/benchmark --benchmark-only --benchmark-save=process
 
 Use `--benchmark-disable` to execute each case once, including correctness checks
 and cleanup. Filter cases with `-k`, for example `-k 'run and fan_in-16'`.
-The existing benchmark workflow runs this suite on both the PR and main branch.
-New case IDs have no historical baseline until they are present on both branches.
+CI runs the PR’s benchmark suite against both the base and head commits on the
+same runner. The PR comment compares median times. Positive changes mean slower
+execution. Small differences can reflect runner noise.
 
 Each workload uses `LocalProcess`, `AsyncioConnector`, the default dictionary state
 backend, and the production `Component.run` loop. Components do minimal integer
