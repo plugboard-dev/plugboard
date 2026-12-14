@@ -6,6 +6,7 @@ plugboard:
         args:
           name: "random-generator"
           iters: 50
+          seed: 42
       - type: hello_events.FindHighLowValues
         args:
           name: "find-high-low"
