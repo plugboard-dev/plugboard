@@ -78,6 +78,11 @@ We'll provide an initial input value of `a = 0` to the `Scale` component, allowi
 
 1. We specify our initial value for the `Scale` input here.
 
+Both `loop.py` and `loop.yaml` add half the previous sum to the next input.
+For example, if the first two inputs are 4 and 3, the first output is
+`4 + 0.5 × 0 = 4` and the second is `3 + 0.5 × 4 = 5`. The scripts draw
+random inputs independently, so the values in `cumulative-sum.txt` can differ between runs.
+
 !!! note
     Initial values are specified as lists in Plugboard, allowing you to specify a sequence of them. The component will read the first element in the initial value at the first call to `step()` and so on until there are no more initial values left to consume. Usually you won't need more than one initial value, so the list typically contains a single element as in this example.
     

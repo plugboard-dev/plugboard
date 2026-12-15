@@ -69,6 +69,9 @@ def test_custom_trial_reaches_trajectory(monkeypatch: pytest.MonkeyPatch) -> Non
             {"component.trajectory.arg.angle": angle, "component.trajectory.arg.velocity": velocity}
         )
         module.custom_space(trial)
+        assert trial.distributions["component.trajectory.arg.angle"] == IntDistribution(
+            low=0, high=89
+        )
         velocity_range = trial.distributions["component.trajectory.arg.velocity"]
         assert velocity_range == IntDistribution(low=max(1, angle), high=100)
         with patch.object(ProcessBuilder, "build", side_effect=capture):

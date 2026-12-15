@@ -32,7 +32,7 @@ plugboard:
         field_type: arg
         field_name: angle
         lower: 0
-        upper: 90
+        upper: 89
       - type: ray.tune.uniform
         object_type: component
         object_name: trajectory
@@ -40,7 +40,7 @@ plugboard:
         field_name: velocity
         lower: 1
         upper: 100
-      num_samples: 40
+      num_samples: 2
       mode: max
-      max_concurrent: 4
+      max_concurrent: 1
   

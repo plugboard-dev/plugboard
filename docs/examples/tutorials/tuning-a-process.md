@@ -2,26 +2,43 @@
 tags:
   - optimisation
 ---
-Once you have built a model of your process, a common problem you might face is tuning its parameters. Plugboard includes a built-in optimisation utility based on [Ray Tune](https://docs.ray.io/en/latest/tune/index.html) and [Optuna](https://optuna.org/). Using this tool you can do things like:
+Plugboard uses [Ray Tune](https://docs.ray.io/en/latest/tune/index.html) and
+[Optuna](https://optuna.org/) to search for model parameters that maximise or minimise an output.
 
-* Calibrate the parameters of a process model to match observed results; and
-* Optimise a process model to maximise or minimise its output.
+## Try two trials
 
-These capabilities are particularly useful when working with digital twins: for example given a model of a production line, you could use the tuner to work out how to maximise its output.
+From the repository root, install the Ray extra and run the short YAML example.
+Keep `hello_tuner.py` beside the YAML file so each trial can import its components.
 
-!!! tip
-    By using Ray Tune, Plugboard allows you to run optimisations in parallel within a Ray cluster, allowing you to explore the parameter space quickly even when working with long simulations.
+```sh
+python -m pip install "plugboard[ray]"
+cd examples/tutorials/006_optimisation
+plugboard process tune model-with-tuner.yaml
+```
+
+This starts Ray and runs two trials, one at a time. Check that the result includes
+`component.max-height.field.max_y`. Two trials exercise the setup and give little
+evidence about the best parameter values. For a longer search run `python hello_tuner.py`
+from the same directory (40 trials, up to four concurrently).
 
 ## Define a model to optimise
 
-As a simple example, we'll create a simple 3-component model to calculate the maximum height of a [projectile](https://en.wikipedia.org/wiki/Projectile_motion#Displacement) launched at a given angle and velocity.
+For each launch angle in degrees and speed in metres per second, the model evaluates
+the height of a [projectile](https://en.wikipedia.org/wiki/Projectile_motion#Displacement)
+at 100 horizontal positions, from 0 to 99 metres in one-metre increments.
+It assumes constant gravitational acceleration of 9.81 m/s² and ignores air resistance.
+
 ```mermaid
  flowchart LR
    horizontal@{ shape: rounded, label: Iterator<br>**horizontal** } --> trajectory@{ shape: rounded, label: Trajectory<br>**trajectory** }
    trajectory@{ shape: rounded, label: Trajectory<br>**trajectory** } --> max-height@{ shape: rounded, label: MaxHeight<br>**max-height** }
 ```
 
-Running the model with different values of the angle and velocity parameters configured on the `Trajectory` component will result in different heights being found on the `MaxHeight` component at the end of the simulation. We will use the [`Tuner`][plugboard.tune.Tuner] class to explore this parameter space and maximise the projectile height.
+The [`Tuner`][plugboard.tune.Tuner] maximises the largest **sampled** height in metres.
+A continuous peak can fall between samples or beyond the 99 m window. Changing the
+spacing or window can therefore change which trial wins. Both searches cap the launch
+angle at 89° because the equation divides by the square of its cosine, which vanishes
+at 90°.
 
 ### Setting up the components
 
@@ -59,7 +76,7 @@ Running this code will execute an optimisation job and print out information on 
     Since [Optuna](https://optuna.org/) is used under the hood, you can configure the optional `algorithm` argument on the `Tuner` with additional configuration defined in [`OptunaSpec`][plugboard.schemas.OptunaSpec]. For example, the [`storage`](https://optuna.readthedocs.io/en/stable/reference/storages.html) argument allows you to save the optimisation results to a database or SQLite file. You can then use a tool like [Optuna Dashboard](https://optuna-dashboard.readthedocs.io/en/stable/getting-started.html) to study the optimisation output in more detail.
 
 !!! tip
-    You can impose arbitary constraints on variables within a `Process`. In your `step` method you can raise a [`ConstraintError`][plugboard.exceptions.ConstraintError] to indicate to the `Tuner` that a constraint has been breached. This will cause the trial to be stopped, and the optimisation will continue trying to find parameters that don't cause the constraint violation.
+    You can impose arbitrary constraints on variables within a `Process`. In your `step` method you can raise a [`ConstraintError`][plugboard.exceptions.ConstraintError] to indicate to the `Tuner` that a constraint has been breached. This will cause the trial to be stopped, and the optimisation will continue trying to find parameters that don't cause the constraint violation.
 
     By default, the objective is set to ±∞ (depending on the optimisation direction) when a constraint is breached. You can override this by passing an `objective_value` to `ConstraintError`:
     ```python
@@ -81,7 +98,7 @@ Plugboard's YAML config supports an optional `tune` section, allowing you to def
 2.  This section is optional, and configures the [`Tuner`][plugboard.tune.Tuner].
 3.  Parameters need to reference a type, so that Plugboard knows the type of parameter to build.
 
-Now run `plugboard process tune model-with-tuner.yaml` to execute the optimisation job from the CLI.
+Increase `num_samples` for a longer search and `max_concurrent` to allow parallel trials.
 
 ## Advanced usage: complex search spaces
 
@@ -98,12 +115,12 @@ These conditional search space functions are supported by Ray Tune and can be de
 
 If your search space function accepts an argument named `spec`, Plugboard will pass the [`ProcessSpec`][plugboard.schemas.ProcessSpec] to it. This allows you to inspect the process definition when creating the parameter space, which is useful for example to use the process or component parameters to influence the search space.
 
-The example below uses the angle as the minimum velocity, with a lower bound of 1 even at zero degrees. This keeps the denominator in the trajectory equation nonzero.
+The custom space samples integer angles from 0° through 89°. The speed ranges from `max(1, angle)` to 100 m/s. This numerical dependency illustrates Optuna’s conditional bounds. It has no physical significance.
 ```python
 --8<-- "examples/tutorials/006_optimisation/hello_tuner.py:custom_search_space"
 ```
 
-Then use this configuration to point the  tuner to the `custom_space` function.
+Then use this configuration to point the tuner to the `custom_space` function.
 ```yaml
 --8<-- "examples/tutorials/006_optimisation/model-with-tuner-custom.yaml"
 ```
