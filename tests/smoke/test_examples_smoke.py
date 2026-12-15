@@ -65,6 +65,34 @@ def numbers(path: Path) -> list[float]:
 
 
 @pytest.mark.smoke
+def test_readme_usage(tmp_path: Path) -> None:
+    """Run the documented files and commands in a fresh folder."""
+    readme = (PROJECT_ROOT / "README.md").read_text()
+    usage = readme.split("## 🚀 Usage", 1)[1].split("## 📖 Documentation", 1)[0]
+    usage, recipe = usage.split("### Optional recipe", 1)
+    for language, name in [("python", "hello_world.py"), ("yaml", "model.yaml")]:
+        body = usage.split(f"```{language}\n", 1)[1].split("```", 1)[0]
+        (tmp_path / name).write_text(body)
+
+    commands = re.findall(r"^(?:python|plugboard) .+$", usage, flags=re.MULTILINE)
+    output = tmp_path / "b.txt"
+    for command, count in zip(commands, [5, 0, 10, 5], strict=True):
+        program, *args = command.split()
+        if program == "plugboard":
+            args = ["-m", "plugboard", *args]
+        run_example(args, tmp_path)
+        if count:
+            assert output.read_text().splitlines() == [str(i * 2) for i in range(count)]
+            output.unlink()
+        else:
+            assert not output.exists()
+
+    script = recipe.split("```python\n", 1)[1].split("```", 1)[0]
+    (tmp_path / "square.py").write_text(script)
+    assert run_example(["square.py"], tmp_path).stdout.strip() == "4"
+
+
+@pytest.mark.smoke
 @pytest.mark.parametrize("entrypoint", LOCAL_ENTRYPOINTS)
 def test_local_entrypoint(entrypoint: str, tmp_path: Path) -> None:
     """Exercise Python and YAML entrypoints and assert computed output."""
