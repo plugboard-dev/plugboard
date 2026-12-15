@@ -29,6 +29,36 @@ We're going to build a model that loads rows of data from a CSV and then uses an
     weather@{ shape: rounded, label: WeatherAPI<br>**weather** } --> save-results@{ shape: rounded, label: FileWriter<br>**save-results** }
 ```
 
+### Before you run
+
+For an offline introduction without credentials, try [Hello World](hello-world.md).
+This tutorial requires network access and an OpenAI API key. Each run sends the
+input text to OpenAI and the inferred coordinates to Open-Meteo. Model calls can
+incur charges. Use non-sensitive test data.
+
+From the repository root, install the LLM extra and enter the tutorial directory.
+
+```shell
+python -m pip install "plugboard[llm]"
+cd examples/tutorials/003_more_components
+```
+
+Set `OPENAI_API_KEY` in the environment of the shell that runs the example.
+Keep the key out of source files. The directory contains `hello_llm.py`,
+`model.yaml` and `input.csv`. For a one-row trial, use a copy of the
+directory with just these two lines in `input.csv`.
+
+```csv
+text
+I'm going cycling in London
+```
+
+The following excerpts come from `hello_llm.py`, starting with its imports.
+
+```python
+--8<-- "examples/tutorials/003_more_components/hello_llm.py:imports"
+```
+
 ### Loading and saving data
 
 In previous tutorials we wrote our own components for reading/writing files. Here we are going to use the built-in [`FileReader`][plugboard.library.FileReader] and [`FileWriter`][plugboard.library.FileWriter] components. These are much more useful for building practical models, as they can access a variety of file formats both locally and in cloud storage.
@@ -38,19 +68,22 @@ In previous tutorials we wrote our own components for reading/writing files. Her
 
 ### Sending the data to an LLM
 
-We're going to use the [`LLMChat`][plugboard.library.LLMChat] to access OpenAI:
+Define the response structure at module level so both entrypoints can import it.
+
+```python
+--8<-- "examples/tutorials/003_more_components/hello_llm.py:response_structure"
+```
+
+1. The Pydantic model describes the fields expected in each structured LLM response.
+
+Inside `main()`, pass `Location` to [`LLMChat`][plugboard.library.LLMChat].
+
 ```python
 --8<-- "examples/tutorials/003_more_components/hello_llm.py:llm"
 ```
 
-1. `LLMChat` can use [structured output](https://docs.llamaindex.ai/en/stable/understanding/extraction/structured_llms/) to process the LLM response into a known format. Here we define a Pydantic model that specifies everything we're expecting back.
-2. Setting `expand_response = True` will unpack `location`, `latitude` and `longitude` into separate outputs on the component.
-3. The LLM model is passed explicitly: LlamaIndex's default (`gpt-3.5-turbo`) has been [deprecated by OpenAI](https://platform.openai.com/docs/deprecations), so always specify a current model.
-
-!!! info
-    To run this tutorial you'll need an API key for [OpenAI](https://platform.openai.com/docs/quickstart). Set the `OPENAI_API_KEY` environment variable to provide it to the model.
-
-    Since `LLMChat` is based on [LlamaIndex](https://www.llamaindex.ai/) you can even try reconfiguring `LLMChat` to use a different LLM.
+1. `expand_response=True` exposes `location`, `latitude` and `longitude` as separate outputs.
+2. Both Python and YAML set `llm_kwargs.model` to `gpt-4o-mini`. If you choose a different model, update both files and check that it supports structured responses.
 
 ### Querying a weather API
 
@@ -64,7 +97,7 @@ We can now define a component to query a weather API and get temperature and win
 !!! info
     See how we used `self._logger` to record log messages. All Plugboard [`Component`][plugboard.component.Component] objects have a [structlog](https://www.structlog.org/) logger on the `_logger` attribute. See [configuration](../../../usage/configuration/) for more information on configuring the logging.
 
-`WeatherAPI` owns its HTTP client and closes it in `destroy`. HTTP status and transport failures are logged and emit `None` for both weather outputs, so a failed request cannot reuse weather from the previous location. Invalid response data raises an error instead of silently producing a result.
+`WeatherAPI` owns its HTTP client and closes it in `destroy`. HTTP status and transport failures are logged and emit `None` for both weather outputs, so a failed request cannot reuse weather from the previous location. The component decodes successful responses and indexes the JSON directly. Invalid JSON or a missing key can stop the run. It does not validate the types of the weather readings.
 
 ### Putting it all together
 
@@ -73,5 +106,19 @@ As usual, we can link all our components together in a [`LocalProcess`][plugboar
 --8<-- "examples/tutorials/003_more_components/hello_llm.py:main"
 ```
 
-Check out the `output.csv` file to see all of the collected model output.
+Run one of the following commands from the tutorial folder. Each processes
+the entire CSV and replaces `output.csv`.
+
+```shell
+python hello_llm.py
+```
+
+Or run the YAML version with the CLI.
+
+```shell
+plugboard process run model.yaml
+```
+
+Check `output.csv` for the location, temperature and wind speed. Weather
+readings vary over time. A failed HTTP request leaves the two weather fields empty.
 

@@ -6,14 +6,14 @@ import importlib
 import math
 from pathlib import Path
 from types import ModuleType
-from unittest.mock import patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import httpx2
 from optuna.distributions import IntDistribution
 from optuna.trial import FixedTrial
 import pytest
 
-from plugboard.cli.process import _build_tuner, _read_yaml
+from plugboard.cli.process import _build_process, _build_tuner, _read_yaml
 from plugboard.connector import AsyncioConnector
 from plugboard.library import FileWriter
 from plugboard.process import LocalProcess, ProcessBuilder
@@ -118,3 +118,51 @@ async def test_weather_failure_and_cleanup(monkeypatch: pytest.MonkeyPatch, fail
     finally:
         await weather.destroy()
     assert client.is_closed
+
+
+@pytest.mark.parametrize("entrypoint", ["python", "yaml"])
+async def test_weather_pipeline(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, entrypoint: str
+) -> None:
+    """Exercise structured LLM output and a failed second weather lookup through the CSV sink."""
+    module = tutorial(monkeypatch, "003_more_components", "hello_llm")
+    monkeypatch.chdir(tmp_path)
+    Path("input.csv").write_text("text\nLondon\nParis\n")
+    provider = MagicMock()
+    chat = AsyncMock(
+        side_effect=[
+            MagicMock(raw=module.Location(location="London", latitude=51.5, longitude=-0.1)),
+            MagicMock(raw=module.Location(location="Paris", latitude=48.9, longitude=2.3)),
+        ]
+    )
+    provider.as_structured_llm.return_value.achat = chat
+
+    def respond(request: httpx2.Request) -> httpx2.Response:
+        if request.url.params["latitude"] == "51.5":
+            return httpx2.Response(
+                200, json={"current": {"temperature_2m": 18, "wind_speed_10m": 3}}
+            )
+        assert request.url.params["latitude"] == "48.9"
+        return httpx2.Response(503)
+
+    client = httpx2.AsyncClient(transport=httpx2.MockTransport(respond))
+    with (
+        patch.object(module.httpx2, "AsyncClient", return_value=client),
+        patch.object(module.LLMChat, "_initialize_llm", return_value=provider) as initialize,
+    ):
+        if entrypoint == "python":
+            await asyncio.wait_for(module.main(), timeout=20)
+        else:
+            config = _read_yaml(TUTORIALS / "003_more_components/model.yaml")
+            async with _build_process(config) as process:
+                await asyncio.wait_for(process.run(), timeout=20)
+    initialize.assert_called_once_with("llama_index.llms.openai.OpenAI", {"model": "gpt-4o-mini"})
+    provider.as_structured_llm.assert_called_once_with(output_cls=module.Location)
+    assert chat.await_count == 2
+    assert client.is_closed
+    with Path("output.csv").open() as stream:
+        london, paris = csv.DictReader(stream)
+    assert london["location"] == "London"
+    assert float(london["temperature"]) == 18
+    assert float(london["wind_speed"]) == 3
+    assert paris == {"location": "Paris", "temperature": "", "wind_speed": ""}

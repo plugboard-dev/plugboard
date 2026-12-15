@@ -22,6 +22,8 @@ plugboard:
           system_prompt: "Identify a geographical location from the input and provide its latitude and longitude"
           response_model: hello_llm.Location
           expand_response: true
+          llm_kwargs:
+            model: gpt-4o-mini
       - type: hello_llm.WeatherAPI
         args:
           name: "weather"

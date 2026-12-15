@@ -1,6 +1,7 @@
 """Simple LLM example."""
 
 # fmt: off
+# --8<-- [start:imports]
 import asyncio
 import typing as _t
 
@@ -13,6 +14,7 @@ from plugboard.connector import AsyncioConnector
 from plugboard.process import LocalProcess
 from plugboard.schemas import ComponentArgsDict, ConnectorSpec
 from plugboard.library import FileReader, FileWriter, LLMChat
+# --8<-- [end:imports]
 
 
 # --8<-- [start:components]
@@ -73,8 +75,8 @@ async def main() -> None:
         name="llm",
         system_prompt="Identify a geographical location from the input and provide its latitude and longitude",
         response_model=Location,
-        expand_response=True,  # (2)!
-        llm_kwargs={"model": "gpt-4o-mini"},  # (3)!
+        expand_response=True,  # (1)!
+        llm_kwargs={"model": "gpt-4o-mini"},  # (2)!
     )
     # --8<-- [end:llm]
     # --8<-- [start:weather]
