@@ -7,6 +7,8 @@ import typing as _t
 
 import pytest
 
+from plugboard.component import Component, IOController
+from plugboard.connector import AsyncioConnector
 from plugboard.exceptions import (
     IOStreamClosedError,
     MessageBrokerConnectionError,
@@ -15,6 +17,8 @@ from plugboard.exceptions import (
     NoMoreDataException,
 )
 from plugboard.library.message_reader import MessageDataReader
+from plugboard.process import LocalProcess
+from plugboard.schemas import ConnectorSpec
 from plugboard.state import DictStateBackend
 from plugboard.utils.entities import EntityIdGen
 from plugboard.utils.retry import RetryPolicy
@@ -473,3 +477,56 @@ def test_reader_job_id_standalone_fallback() -> None:
     reader._job_id = None
     with reader._job_id_ctx():
         assert EntityIdGen.is_job_id(reader.job_id)
+
+
+@pytest.mark.parametrize("failure", [None, "connector", "sink"])
+async def test_ack_precedes_last_write_and_sink(
+    failure: str | None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A successful acknowledgment can precede a failed write or sink."""
+    trace: list[str] = []
+
+    class Reader(ScriptedReader):
+        async def _receive(self) -> list[_t.Any]:
+            messages = await super()._receive()
+            if messages:
+                trace.append("receive")
+            return messages
+
+        async def _ack(self, messages: list[_t.Any]) -> None:
+            await super()._ack(messages)
+            trace.append("ack")
+
+    class Sink(Component):
+        io = IOController(inputs=["x"])
+
+        async def step(self) -> None:
+            if failure == "sink":
+                raise OSError("sink failed")
+            trace.append(f"saved {self.x}")
+
+    reader = Reader(name="reader", field_names=["x"], script=[MESSAGES[:1]])
+    sink = Sink(name="sink")
+    connector = AsyncioConnector(spec=ConnectorSpec(source="reader.x", target="sink.x"))
+    async with LocalProcess(components=[reader, sink], connectors=[connector]):
+        write = reader.io.write
+
+        async def record_write() -> None:
+            trace.append("write")
+            if failure == "connector":
+                raise OSError("connector failed")
+            await write()
+
+        monkeypatch.setattr(reader.io, "write", record_write)
+        if failure == "connector":
+            with pytest.raises(OSError, match="connector failed"):
+                await reader.step()
+        else:
+            await reader.step()
+            if failure == "sink":
+                with pytest.raises(OSError, match="sink failed"):
+                    await sink.step()
+            else:
+                await sink.step()
+
+    assert trace == ["receive", "ack", "write"] + ([] if failure else ["saved 1"])
