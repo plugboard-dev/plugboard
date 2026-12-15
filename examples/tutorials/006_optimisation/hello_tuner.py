@@ -39,7 +39,7 @@ class Iterator(Component):
 
 
 class Trajectory(Component):
-    """Computes the height of a projectile."""
+    """Compute height in metres at x metres for an angle in degrees and speed in m/s."""
 
     io = IO(inputs=["x"], outputs=["y"])
 
@@ -58,7 +58,7 @@ class Trajectory(Component):
 
 
 class MaxHeight(Component):
-    """Record the maximum height achieved."""
+    """Record the maximum height among the sampled positions, including x = 0."""
 
     io = IO(inputs=["y"], outputs=["max_y"])
 
@@ -74,7 +74,7 @@ class MaxHeight(Component):
 # --8<-- [start:custom_search_space]
 def custom_space(trial: Trial) -> dict[str, _t.Any] | None:
     """Defines a custom search space for Optuna."""
-    angle = trial.suggest_int("component.trajectory.arg.angle", 0, 90)
+    angle = trial.suggest_int("component.trajectory.arg.angle", 0, 89)
     # Make velocity depend on angle
     trial.suggest_int("component.trajectory.arg.velocity", max(1, angle), 100)
 # --8<-- [end:custom_search_space]
@@ -117,7 +117,7 @@ if __name__ == "__main__":
                 field_type="arg",
                 field_name="angle",
                 lower=0,
-                upper=90,
+                upper=89,
             ),
             FloatParameterSpec(
                 object_type="component",
@@ -138,5 +138,5 @@ if __name__ == "__main__":
         f"angle={result.config['component.trajectory.arg.angle']}, "
         f"velocity={result.config['component.trajectory.arg.velocity']}"
     )
-    print(f"Best max height: {result.metrics['component.max-height.field.max_y']}")
+    print(f"Best sampled height (m): {result.metrics['component.max-height.field.max_y']}")
     # --8<-- [end:run_tuner]

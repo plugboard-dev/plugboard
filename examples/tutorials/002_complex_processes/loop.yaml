@@ -11,7 +11,7 @@ plugboard:
       - type: components.Scale
         args:
           name: "scale"
-          scale: 2
+          scale: 0.5
           initial_values:
             a: [0]
       - type: components.Sum

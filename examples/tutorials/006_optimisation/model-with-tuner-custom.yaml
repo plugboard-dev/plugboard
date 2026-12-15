@@ -32,7 +32,7 @@ plugboard:
         field_type: arg
         field_name: angle
         lower: 0
-        upper: 90
+        upper: 89
       - type: ray.tune.uniform
         object_type: component
         object_name: trajectory

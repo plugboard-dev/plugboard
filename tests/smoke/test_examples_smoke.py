@@ -91,7 +91,7 @@ def test_local_entrypoint(entrypoint: str, tmp_path: Path) -> None:
         previous = 0.0
         for value in outputs:
             assert 0 <= value - previous <= 10
-            previous = value * (0.5 if source.suffix == ".py" else 2)
+            previous = value * 0.5
     else:
         for name, lower, upper in [("high.csv", 0.8, 1), ("low.csv", 0, 0.2)]:
             with (tmp_path / name).open() as stream:

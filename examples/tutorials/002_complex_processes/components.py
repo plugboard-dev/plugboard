@@ -2,6 +2,7 @@
 
 # fmt: off
 # --8<-- [start:components]
+import asyncio
 import random
 import typing as _t
 
@@ -68,13 +69,13 @@ class Save(Component):
         self._path = path
 
     async def init(self) -> None:
-        self._f = open(self._path, "w")
+        self._f: _t.TextIO = await asyncio.to_thread(open, self._path, "w")
 
     async def step(self) -> None:
-        self._f.write(f"{self.value_to_save}\n")
+        await asyncio.to_thread(self._f.write, f"{self.value_to_save}\n")
 
     async def destroy(self) -> None:
-        self._f.close()
+        await asyncio.to_thread(self._f.close)
 # --8<-- [end:components]
 
 # ---8<-- [start:parameters]
