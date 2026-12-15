@@ -73,7 +73,7 @@ Additional optional extras: `plugboard[llm]` for LLM components, `plugboard[redi
 
 ## ⚡ Quickstart with AI
 
-The fastest way to get started is to let your AI coding assistant build your first model. Run the following command in your project directory:
+Start with the [Hello World tutorial](https://docs.plugboard.dev/latest/examples/tutorials/hello-world/) or follow the example below. To work with an AI coding assistant, optionally run this command in your project directory.
 
 ```shell
 plugboard ai init
@@ -89,17 +89,18 @@ Your AI assistant will use the `AGENTS.md` context to generate working Plugboard
 
 ## 🚀 Usage
 
-<a href="https://colab.research.google.com/github/plugboard-dev/plugboard/blob/main/"><img src="https://colab.research.google.com/assets/colab-badge.svg"></a>
+Create an empty folder called `hello-world` and run all commands from inside it.
+Save the following code as `hello_world.py`. Component A sends integers starting
+at zero to component B, which doubles each value and writes it to `b.txt`.
 
-Plugboard is built to help you with two things: defining process models, and executing those models. There are two main ways to interact with plugboard: via the Python API; or, via the CLI using model definitions saved in yaml format.
-
-### Building models with the Python API
-
-A model is made up of one or more components, though Plugboard really shines when you have many! First we start by defining the `Component`s within our model. Components can have only inputs, only outputs, or both. To keep it simple we just have two components here, showing the most basic functionality. Each component has several methods which are called at different stages during model execution: `init` for optional initialisation actions; `step` to take a single step forward through time; `run` to execute all steps; and `destroy` for optional teardown actions.
 ```python
+import asyncio
 import typing as _t
+
 from plugboard.component import Component, IOController as IO
-from plugboard.schemas import ComponentArgsDict
+from plugboard.connector import AsyncioConnector
+from plugboard.process import LocalProcess
+from plugboard.schemas import ComponentArgsDict, ConnectorSpec
 
 
 class A(Component):
@@ -127,103 +128,99 @@ class B(Component):
         self._path = path
 
     async def init(self) -> None:
-        self._f = open(self._path, "w")
+        self._f: _t.TextIO = await asyncio.to_thread(open, self._path, "w")
 
     async def step(self) -> None:
         out = 2 * self.in_1
-        self._f.write(f"{out}\n")
+        await asyncio.to_thread(self._f.write, f"{out}\n")
 
     async def destroy(self) -> None:
-        self._f.close()
+        await asyncio.to_thread(self._f.close)
+
+
+async def main() -> None:
+    process = LocalProcess(
+        components=[A(name="a", iters=5), B(name="b", path="b.txt")],
+        connectors=[
+            AsyncioConnector(
+                spec=ConnectorSpec(source="a.out_1", target="b.in_1"),
+            )
+        ],
+    )
+    async with process:
+        await process.run()
+
+
+if __name__ == "__main__":
+    asyncio.run(main())
 ```
 
-There is also a `@component` decorator which simplifies creating `Component`s for small stateless transform type functions. A component instance can be created by calling the `.component` method of the object returned by the decorator. The wrapped function can be sync or async and will be called as the step method with the named inputs being passed in. Inputs must be specified matching function args. Outputs must be specified and the function must return a dictionary where the keys match the outputs.
-```python
-from plugboard.component import component
+Run the script with Python.
 
-
-@component(inputs=["in_1"], outputs=["out_1"])
-def pow2(in_1: int) -> dict[str, int]:
-    return {"out_1": in_1**2}
-
-
-result = pow2(2)  # Preserves original function call -> result = {"out_1": 4}
-comp_pow2 = pow2.component(name="component-pow2")
+```shell
+python hello_world.py
 ```
 
-Now we take these components, connect them up as a `Process`, and fire off the model. Using the `Process` context handler takes care of calling `init` at the beginning and `destroy` at the end for all `Component`s. Calling `Process.run` triggers all the components to start iterating through all their inputs until a termination condition is reached. Simulations proceed in an event-driven manner: when inputs arrive, the components are triggered to step forward in time. The framework handles the details of the inter-component communication, you just need to specify the logic of your components, and the connections between them.
-```python
-from plugboard.connector import AsyncioConnector
-from plugboard.process import LocalProcess
-from plugboard.schemas import ConnectorSpec
+Open `b.txt`. You should see five lines containing 0, 2, 4, 6 and 8.
+Each run replaces the file.
 
-process = LocalProcess(
-    components=[A(name="component-a", iters=5), B(name="component-b", path="b.txt"), comp_pow2],
-    connectors=[
-        AsyncioConnector(
-            spec=ConnectorSpec(source="component-a.out_1", target="component-b.in_1"),
-        ),
-        AsyncioConnector(
-            spec=ConnectorSpec(source="component-a.out_1", target=f"{comp_pow2.name}.in_1"),
-        ),
-    ],
-)
-async with process:
-    await process.run()
-```
+### Run the same components from YAML
 
-Visually, we've created the model below, with Plugboard automatically handling the flow of data between the components.
-```mermaid
-flowchart LR
-  subgraph Process
-    direction LR
-    comp_a(A<br>**component-a**)
-    comp_b(B<br>**component-b**)
-    comp_pow2(pow2<br>**component-pow2**)
-  end
-  comp_a -- out_1 --> comp_b
-  comp_a -- out_1 --> comp_pow2
-```
+Save this as `model.yaml` beside `hello_world.py`. The CLI imports A and B
+from that module. The main guard keeps the Python process from starting on import.
 
-### Executing pre-defined models on the CLI
-
-In many cases, we want to define components once, with suitable parameters, and then use them repeatedly in different simulations. Plugboard enables this workflow with model specification files in yaml format. Once the components have been defined, the simple model above can be represented as follows. Components auto-generated with the `@component` decorator can be referenced by the name of the wrapped function.
 ```yaml
-# my-model.yaml
 plugboard:
   process:
     args:
       components:
       - type: hello_world.A
         args:
-          name: "component-a"
+          name: "a"
           iters: 10
       - type: hello_world.B
         args:
-          name: "component-b"
+          name: "b"
           path: "./b.txt"
-      - type: hello_world.pow2
-        args:
-          name: "component-pow2"
       connectors:
-      - source: "component-a.out_1"
-        target: "component-b.in_1"
-      - source: "component-a.out_1"
-        target: "component-pow2.in_1"
+      - source: "a.out_1"
+        target: "b.in_1"
 ```
 
-We can now run this model using the plugboard CLI with the command:
+Validate the configuration and run it.
+
 ```shell
-plugboard process run my-model.yaml
+plugboard process validate model.yaml
+plugboard process run model.yaml
 ```
 
-Process fields can be overridden at run time with repeated `--param` / `-p` flags. Use
-`<name>` (short for `process.default.parameter.<name>`) for process parameters or
-`component.<name>.<arg|initial_value|parameter>.<field>` for component fields. Values are parsed
-as YAML. Later flags win when the same field is specified more than once:
+The YAML sets `iters` to 10, so `b.txt` now contains ten even numbers from 0
+through 18. To reproduce the five-line Python result, override the argument
+on component `a` for one run.
 
 ```shell
-plugboard process run my-model.yaml --param scale=2.0 -p component.a.arg.iters=5
+plugboard process run model.yaml -p component.a.arg.iters=5
+```
+
+### Optional recipe for a stateless component
+
+Save this separate example as `square.py` and run `python square.py`.
+The decorated function still works as a regular Python function and prints
+`4`. Use `.component()` to create an instance for a process. The input
+name matches the argument and the output name matches the dictionary key.
+
+```python
+from plugboard.component import component
+
+
+@component(inputs=["value"], outputs=["squared"])
+def square(value: int) -> dict[str, int]:
+    return {"squared": value**2}
+
+
+if __name__ == "__main__":
+    print(square(2)["squared"])
+    transform = square.component(name="transform")
 ```
 
 ## 📖 Documentation
