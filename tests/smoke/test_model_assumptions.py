@@ -3,6 +3,7 @@
 import ast
 import importlib
 import json
+import math
 from pathlib import Path
 from types import SimpleNamespace
 import typing as _t
@@ -73,7 +74,11 @@ async def test_reduced_wastewater(tmp_path: Path, monkeypatch: pytest.MonkeyPatc
     ns = await _run_cells(notebook, [4, 7, 10, 11, 13, 14, 16, 22, 24])
     assert len(ns["df"]) == 4032
     assert len(ns["final_window"]) == 864
-    assert ns["final_window"]["effluent_cod"].mean() == pytest.approx(1.190966)
+    assert all(math.isfinite(value) for value in ns["df"]["effluent_cod"])
+    # Small differences in the sinusoidal input accumulate over 4,032 feedback steps.
+    # Compare the final three-day mean to the nearest thousandth.
+    mean_cod = ns["final_window"]["effluent_cod"].mean()
+    assert mean_cod == pytest.approx(1.191, abs=0.0005)
 
 
 async def test_manufacturing_baselines(monkeypatch: pytest.MonkeyPatch) -> None:
