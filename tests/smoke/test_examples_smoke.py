@@ -200,3 +200,16 @@ def test_ray_entrypoint(entrypoint: str, tmp_path: Path) -> None:
         assert all(row["timestamp"] for row in rows)
     else:
         assert "Process completed successfully!" in result.stdout
+
+
+@pytest.mark.smoke
+def test_generated_event_example(tmp_path: Path) -> None:
+    """Run the event example installed by ai init, including its finite source."""
+    run_example(["-m", "plugboard", "ai", "init"], tmp_path)
+    guidance = (tmp_path / "AGENTS.md").read_text()
+    source = guidance.split("### Creating a custom component", 1)[1].split("## Assembling", 1)[0]
+    events = guidance.split("## Event-driven models", 1)[1].split("## Exporting", 1)[0]
+    blocks = re.findall(r"```python\n(.*?)```", source + events, flags=re.DOTALL)
+    (tmp_path / "events.py").write_text("\n".join(blocks))
+    result = run_example(["events.py"], tmp_path)
+    assert result.stdout.strip().splitlines()[-1] == "['received 0']"

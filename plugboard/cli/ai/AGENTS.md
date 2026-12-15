@@ -122,7 +122,7 @@ class Iterator(Component):
 
 ## Assembling a process
 
-Connect components and create a runnable process. Unless asked otherwise, prefer `LocalProcess`.
+Prefer `LocalProcess` unless asked otherwise. The next two snippets are assembly fragments. Supply the missing `Random`, `Scale`, `Sum` and `MyComponent` definitions before using them.
 
 ```python
 from plugboard.connector import AsyncioConnector
@@ -161,7 +161,7 @@ my_component = MyComponent(name="test", initial_values={"x": [False], "y": [Fals
 
 Plugboard can also model workflows with events. Events are useful for conditional workflows, alerts, state transitions, or any interaction where data connectors are not the best fit.
 
-Events must inherit from `plugboard.events.Event` and define their payload with a Pydantic model.
+Define a unique class-level `type` on each `Event` subclass. Use a Pydantic model for structured data. Combine the following blocks in order with the `Iterator` class and its imports from the custom component example above.
 
 ```python
 from pydantic import BaseModel
@@ -172,6 +172,7 @@ class MyEventData(BaseModel):
     another_value: str
 
 class MyEvent(Event):
+    type: _t.ClassVar[str] = "my_event"
     data: MyEventData
 ```
 
@@ -188,38 +189,46 @@ class MyEventPublisher(Component):
         self.io.queue_event(MyEvent(source=self.name, data=event_data))
 
 class MyEventSubscriber(Component):
-    io = IO(input_events=[MyEvent], output_events=[MyEvent])
+    io = IO(input_events=[MyEvent])
+
+    async def init(self) -> None:
+        self.received: list[MyEventData] = []
 
     @MyEvent.handler
-    async def handle_my_event(self, event: MyEvent) -> MyEvent:
-        output_event_data = MyEventData(
-            some_value=event.data.some_value + 1,
-            another_value="handled",
-        )
-        return MyEvent(source=self.name, data=output_event_data)
+    async def handle_my_event(self, event: MyEvent) -> None:
+        self.received.append(event.data)
 ```
 
-To assemble an event-driven process, combine normal connectors with event connectors built from the component set.
+This terminal subscriber records each event without publishing it again.
+The iterator supplies one input and then closes. Connect its field explicitly
+and build the event connectors from all three components.
 
 ```python
+import asyncio
 from plugboard.connector import AsyncioConnector
 from plugboard.process import LocalProcess
 from plugboard.schemas import ConnectorSpec
 
-component_1 = ...
-component_2 = ...
+async def main() -> None:
+    subscriber = MyEventSubscriber(name="subscriber")
+    components = [
+        Iterator(name="source", iters=1),
+        MyEventPublisher(name="publisher"),
+        subscriber,
+    ]
+    field = AsyncioConnector(spec=ConnectorSpec(source="source.x", target="publisher.some_input"))
+    events = AsyncioConnector.builder().build_event_connectors(components)
+    async with LocalProcess(components=components, connectors=[field, *events]) as process:
+        await process.run()
+    print([data.another_value for data in subscriber.received])
 
-connect = lambda src, tgt: AsyncioConnector(spec=ConnectorSpec(source=src, target=tgt))
-connectors = [
-    connect("component_1.output", "component_2.input"),
-]
-event_connectors = AsyncioConnector.builder().build_event_connectors([component_1, component_2])
-
-process = LocalProcess(
-    components=[component_1, component_2],
-    connectors=connectors + event_connectors,
-)
+if __name__ == "__main__":
+    asyncio.run(main())
 ```
+
+Expect `['received 0']`. To update an existing project, run `plugboard ai init`
+in an empty directory and merge the revised examples into your local `AGENTS.md`.
+The command preserves existing guidance files.
 
 ## Exporting and running models
 
