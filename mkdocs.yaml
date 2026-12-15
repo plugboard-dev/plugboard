@@ -43,7 +43,12 @@ plugins:
           show_signature_annotations: true
           merge_init_into_class: true
           separate_signature: true
-- mkdocs-jupyter
+- mkdocs-jupyter:
+    # Let MkDocs copy notebook helpers as downloadable Python modules.
+    ignore:
+      - production_line.py
+      - factory_simulation.py
+      - crusher_circuit_components.py
 - mike:
     alias_type: symlink
     canonical_version: latest

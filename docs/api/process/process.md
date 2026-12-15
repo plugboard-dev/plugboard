@@ -2,5 +2,6 @@
     options:
       members:
       - Process
+      - ProcessBuilder
       - LocalProcess
       - RayProcess

@@ -70,7 +70,7 @@ jobs:
         run: uv run licensecheck --requirements-paths ./pyproject.toml --zero --skip-dependencies plugboard-schemas
 
       - name: Build docs
-        run: uv run mkdocs build --site-dir /tmp/site
+        run: uv run mkdocs build --strict --site-dir /tmp/site
         if: always()
 
   test-unit:
