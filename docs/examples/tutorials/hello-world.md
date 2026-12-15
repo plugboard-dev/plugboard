@@ -18,7 +18,7 @@ Let's define two components, `A` and `B`. `A` puts data into the model by genera
 2. `init` gets called **before** we run the model. It is optional, and used for any setup required on the [`Component`][plugboard.component.Component].
 3. `step` gets called at each step forward throughout the model execution. This is where the main business logic must be defined.
 4. `destroy` is optional, and can be used to clean up any resources used by the [`Component`][plugboard.component.Component].
-5. `A` is responsible for stopping the model when it is complete, which we can do by calling `self.io.close()`.
+5. `A` calls `await self.io.close()` when the next call to `step` finds the iterator exhausted. Plugboard writes outputs after `step` returns. Closing while assigning the final value would prevent `B` from receiving it.
 
 !!! note
     * Each component has an `io` attribute in its definition, where we specify the names of the inputs and outputs. In this simple example, `A` has a single output, while `B` has a single input.
