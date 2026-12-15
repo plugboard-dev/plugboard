@@ -142,7 +142,7 @@ async def main() -> None:
         connect("collect-high.value", "save-high.value"),
         connect("collect-low.value", "save-low.value"),
     ]
-    event_connectors = AsyncioConnector.builder().build_event_connectors(components)  # (3)!
+    event_connectors = AsyncioConnector.builder().build_event_connectors(components)  # (2)!
 
     process = LocalProcess(
         components=components,

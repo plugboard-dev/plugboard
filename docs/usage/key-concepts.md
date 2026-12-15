@@ -42,11 +42,41 @@ graph LR;
     A(Load data)-->D(Record output);
 ```
 
-For models with explicitly declared input and output fields, connectors for each input-output pair must be defined explicitly using one of the [`Connector`][plugboard.connector.Connector] implementations. Connectors required for any events used in the model will be created for you automatically. 
+Define a connector for each pair of fields you want to link. To connect events
+when constructing a process directly in Python, match the declared event types
+with the connector builder. Given lists of components and field connectors,
+the assembly looks like this.
+
+```python
+from plugboard.connector import AsyncioConnector
+from plugboard.process import LocalProcess
+
+event_connectors = AsyncioConnector.builder().build_event_connectors(components)
+process = LocalProcess(components=components, connectors=field_connectors + event_connectors)
+```
+
+In YAML, list the field connectors under `plugboard.process.args.connectors`.
+`ProcessBuilder` adds event connectors for supported connector types. It skips
+event wiring for `RayConnector`, which does not support event-based models.
+
+In the [events tutorial](../examples/tutorials/event-driven-models.md), draws
+`>= 0.8` trigger high events and draws `<= 0.2` trigger low events. In one
+seed-42 run, `high.csv` began with 0.89218 and `low.csv` with 0.02501
+(rounded). Collectors emit their latest value, so batched events can produce
+a single row and there is no row for every tick.
 
 ### Processes
 
-Components and connectors are collected together under a **Process**. This top-level class takes care of starting the model and running it until completion. Model execution is broken down into discrete _steps_. Running a model means executing all steps for each component until all of the available data has flowed through the model. The `step()` method advances the model forward by a single step. The `run()` method will repeatedly call `step()` until completion.
+A **Process** manages the lifecycle of components and connectors.
+`LocalProcess.run()` schedules a separate run loop for each component.
+Components advance as their inputs become available. A fast source may
+produce several values while a sink is still processing its first.
+
+Calling `await process.step()` explicitly on an initialised `LocalProcess`
+schedules one step per component and waits for them all to finish. A component
+waiting for input can hold up that call. For a synchronised simulation, wire
+the required data dependencies or supply a shared clock input to the components
+that should advance once per tick.
 
 Plugboard supports both bounded and unbounded data streams. That is to say, you can either run a model with a fixed size input data set until completion, or run a model indefinitely which will continuously process new inputs as they arrive until a shutdown signal is received.
 
