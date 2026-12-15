@@ -67,7 +67,7 @@ async def local_main() -> None:
             Sleep(name="slow-sleep", sleep_seconds=0.5),
             Sleep(name="very-slow-sleep", sleep_seconds=1),
             Timestamper(name="timestamper"),
-            FileWriter(name="save-results", path="ray.csv", field_names=["timestamp"]),
+            FileWriter(name="save-results", path="local.csv", field_names=["timestamp"]),
         ],
         connectors=[
             AsyncioConnector(spec=ConnectorSpec(source="input.x", target="slow-sleep.x")),

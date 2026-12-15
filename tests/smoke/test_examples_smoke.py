@@ -185,6 +185,19 @@ def test_timeout_is_a_failure(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -
 
 
 @pytest.mark.smoke
+@pytest.mark.parametrize("config", ["model-ray.yaml", "resources-example.yaml"])
+def test_ray_standalone_config(
+    config: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Resolve tutorial components from the copied directory without a project PYTHONPATH."""
+    shutil.copytree(TUTORIALS / "004_using_ray", tmp_path, dirs_exist_ok=True)
+    # An editable install can also put the full examples tree on sys.path.
+    (tmp_path / "examples.py").write_text('raise ImportError("No repository examples available")')
+    monkeypatch.delenv("PYTHONPATH", raising=False)
+    run_example(["-m", "plugboard", "process", "validate", config], tmp_path)
+
+
+@pytest.mark.smoke
 @pytest.mark.parametrize("entrypoint", ["hello_ray.py", "resources_example.py"])
 def test_ray_entrypoint(entrypoint: str, tmp_path: Path) -> None:
     """Run Ray tutorial scripts, including their local Ray resource declarations."""
@@ -194,9 +207,10 @@ def test_ray_entrypoint(entrypoint: str, tmp_path: Path) -> None:
     if entrypoint == "hello_ray.py":
         assert "Local process took" in result.stdout
         assert "Ray process took" in result.stdout
-        with (tmp_path / "ray.csv").open() as stream:
-            rows = list(csv.DictReader(stream))
-        assert len(rows) == 20
-        assert all(row["timestamp"] for row in rows)
+        for filename in ("local.csv", "ray.csv"):
+            with (tmp_path / filename).open() as stream:
+                rows = list(csv.DictReader(stream))
+            assert len(rows) == 20
+            assert all(row["timestamp"] for row in rows)
     else:
         assert "Process completed successfully!" in result.stdout

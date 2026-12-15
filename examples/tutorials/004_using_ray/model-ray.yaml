@@ -8,7 +8,7 @@ plugboard:
       - type: hello_ray.Iterator
         args:
           name: "input"
-          iters: 10
+          iters: 20
       - type: hello_ray.Sleep
         args:
           name: "slow-sleep"
@@ -23,7 +23,7 @@ plugboard:
       - type: plugboard.library.file_io.FileWriter
         args:
           name: "save-results"
-          path: "ray.csv"
+          path: "ray-yaml.csv"
           field_names:
           - timestamp
       connectors:
