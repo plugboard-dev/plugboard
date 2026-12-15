@@ -16,13 +16,13 @@ plugboard:
     args:
       name: resource-example-process
       components:
-        - type: examples.tutorials.004_using_ray.resources_example.DataProducer
+        - type: resources_example.DataProducer
           args:
             name: producer
             iters: 10
             resources:
               cpu: 1.0   # (1)!
-        - type: examples.tutorials.004_using_ray.resources_example.CPUIntensiveTask
+        - type: resources_example.CPUIntensiveTask
           args:
             name: cpu-task
             # CPUIntensiveTask has class-level resources (cpu: 2.0)
@@ -30,7 +30,7 @@ plugboard:
             resources:
               cpu: 2.0  # (2)!
               memory: "512Mi"  # (3)!
-        - type: examples.tutorials.004_using_ray.resources_example.GPUTask
+        - type: resources_example.GPUTask
           args:
             name: gpu-task
             # GPUTask has class-level resources (cpu: "500m", gpu: 1)

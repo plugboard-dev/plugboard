@@ -72,9 +72,12 @@ async def main() -> None:
     # --8<-- [start:resources]
     # Resources can be declared at the class level (see CPUIntensiveTask and GPUTask above)
     # or overridden when instantiating components
+    # --8<-- [start:override]
+    cpu_task = CPUIntensiveTask(name="cpu-task", resources=Resource(cpu=1.0))  # (1)!
+    # --8<-- [end:override]
     process = RayProcess(
         components=[
-            CPUIntensiveTask(name="cpu-task", resources=Resource(cpu=1.0)),  # (1)!
+            cpu_task,
             GPUTask(name="gpu-task"),  # (2)!
             DataProducer(name="producer", iters=5),  # (3)!
         ],
@@ -93,6 +96,6 @@ async def main() -> None:
 
 if __name__ == "__main__":
     if not ray.is_initialized():
-        # Ray must be initialised with the necessary resources
-        ray.init(num_cpus=5, num_gpus=1, resources={"custom_hardware": 10}, include_dashboard=True)
+        # Simulate scheduling capacity for this example. GPUTask performs ordinary arithmetic.
+        ray.init(num_cpus=5, num_gpus=1, resources={"custom_hardware": 10}, include_dashboard=False)
     asyncio.run(main())
