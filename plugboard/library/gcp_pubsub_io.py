@@ -122,8 +122,8 @@ class GCPPubSubDataReader(MessageDataReader):
     """Reads data from a Google Cloud PubSub subscription.
 
     Messages are pulled from the subscription in batches and converted to field
-    values. A batch is acknowledged once all of its records have been consumed, so a
-    failure before that point leaves the remaining messages for redelivery.
+    values. The reader acknowledges the batch before writing its final record to
+    connectors. Messages with missing or different job IDs are acknowledged and discarded.
 
     The PubSub client library is synchronous, so every call is dispatched to a worker
     thread to keep the process event loop free for other components.
@@ -229,7 +229,7 @@ class GCPPubSubDataReader(MessageDataReader):
         return converted
 
     async def _ack(self, messages: list[_t.Any]) -> None:
-        """Acknowledges processed PubSub messages.
+        """Acknowledges consumed or discarded PubSub messages.
 
         Args:
             messages: The `ReceivedMessage` objects to acknowledge.

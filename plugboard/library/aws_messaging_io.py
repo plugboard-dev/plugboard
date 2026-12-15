@@ -179,9 +179,8 @@ class AWSSQSDataReader(MessageDataReader):
     """Reads data from an AWS SQS queue.
 
     Messages are received using long polling and converted to field values.
-    Acknowledging a batch deletes its messages from the queue, which happens once all
-    of the batch's records have been consumed, so a failure before that point leaves
-    the remaining messages visible for redelivery.
+    The reader deletes the batch before writing its final record to connectors.
+    Messages with missing or different job IDs are deleted and discarded.
     """
 
     @depends_on_optional("aiobotocore", extra="aws-messaging")
@@ -288,7 +287,7 @@ class AWSSQSDataReader(MessageDataReader):
         return converted
 
     async def _ack(self, messages: list[_t.Any]) -> None:
-        """Deletes processed messages from the SQS queue.
+        """Deletes consumed or discarded messages from the SQS queue.
 
         Deletes run in batches of up to 10, the SQS batch limit.
 

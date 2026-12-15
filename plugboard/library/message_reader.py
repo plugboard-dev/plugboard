@@ -51,7 +51,7 @@ class MessageDataReader(DataReader):
     `_receive`, which closes the IO stream like `DataReader` does.
 
     Subclasses implement the broker-specific methods for connecting, receiving raw
-    messages, converting them to field buffers, and acknowledging processed messages.
+    messages, converting them to field buffers, and acknowledging received messages.
     """
 
     io = IOController()
@@ -137,7 +137,7 @@ class MessageDataReader(DataReader):
 
     @abstractmethod
     async def _ack(self, messages: list[_t.Any]) -> None:
-        """Acknowledges successful processing of messages.
+        """Acknowledges messages consumed or discarded by the reader.
 
         Args:
             messages: The raw messages to acknowledge.
@@ -254,8 +254,8 @@ class MessageDataReader(DataReader):
         """Reads the next message from the broker and updates outputs.
 
         Waits until a message is available, then consumes one record. Once the batch's
-        last record has been consumed the whole batch is acknowledged, so a failure
-        before that point leaves the remaining messages for redelivery.
+        last record has been consumed the whole batch is acknowledged before the
+        wrapper writes that record to connectors. Downstream delivery can still fail.
 
         An exhausted source closes the IO stream and returns (rather than raising): the
         closed stream ends the run through `io.write`, exactly as it does for
@@ -276,7 +276,7 @@ class MessageDataReader(DataReader):
         """Destroys the `MessageDataReader` and disconnects from the broker.
 
         Messages that were pre-fetched but never consumed are left unacknowledged so
-        the broker redelivers them to whoever reads the queue next.
+        the broker may redeliver them.
         """
         if self._task is not None:
             self._task.cancel()

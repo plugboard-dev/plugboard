@@ -31,8 +31,34 @@ install.
 
 ## Reading and writing records
 
-Messages are expected to carry a JSON object per record, whose keys match
-`field_names`:
+**Use a dedicated test subscription or queue.** Both readers acknowledge and
+discard messages with a missing or different `job_id` attribute. On SQS this
+deletes the message. A reader on a shared queue can remove another job's data.
+
+The example uses both extras above. Set up [credentials](#credentials) for both
+providers, set `GCP_PUBSUB_PROJECT_ID`, and create a test Pub/Sub topic called
+`measurements-test` with a pull subscription called `measurements-pull`.
+Create an SNS test topic, subscribe a test destination to inspect the output,
+and substitute your topic ARN in the script. These calls use live cloud services
+and can incur charges.
+
+After creating the subscription, publish one record from the same GCP project.
+Use the Google Cloud CLI to set the message attribute separately from the JSON
+body. Putting `job_id` inside the JSON alone will not work.
+
+```shell
+gcloud pubsub topics publish measurements-test --project="$GCP_PUBSUB_PROJECT_ID" --attribute=job_id=Job_demo --message='{"x": 30, "y": 25}'
+```
+
+| Incoming attribute | Reader configured with `job_id="Job_demo"` |
+|---|---|
+| `job_id=Job_demo` | Consumes the record and acknowledges its batch |
+| Missing | Acknowledges and discards the message without emitting a record |
+| `job_id=Job_other` | Acknowledges and discards the message without emitting a record |
+
+Run this script. The sum is 55, so look for `{"bucket": "high"}` on the SNS
+destination. Both components use `chunk_size=1` so the writer can publish
+without waiting for more input. Stop the process after observing the result.
 
 ```python
 import asyncio
@@ -59,7 +85,8 @@ async def main() -> None:
         subscription_id="measurements-pull",
         # project_id is optional; it defaults to the GCP_PUBSUB_PROJECT_ID variable
         field_names=["x", "y"],
-        chunk_size=20,
+        job_id="Job_demo",
+        chunk_size=1,
     )
     bucket = Bucket(name="bucket")
     writer = AWSSNSDataWriter(
@@ -67,7 +94,8 @@ async def main() -> None:
         topic_arn="arn:aws:sns:eu-west-1:123456789012:measurements",
         region="eu-west-1",  # Optional; defaults to AWS_REGION
         field_names=["bucket"],
-        chunk_size=20,
+        job_id="Job_demo",
+        chunk_size=1,
     )
 
     process = LocalProcess(
@@ -83,31 +111,34 @@ async def main() -> None:
         await process.run()
 
 
-asyncio.run(main())
+if __name__ == "__main__":
+    asyncio.run(main())
 ```
 
-The components are ordinary `Component`s, so they also work in a `RayProcess` and with
-any connector.
+## Delivery and failure
+
+For the record above, the reader receives the message, consumes its fields and
+acknowledges the message **before** the component wrapper writes to the connectors.
+Only then can the bucket component process the values and the writer publish
+the result. A connector or sink failure after acknowledgment can lose the result.
+There is no end-to-end delivery guarantee.
+
+With larger batches the reader acknowledges the entire matching batch as it
+consumes the final record, before writing that record to the connectors.
+Earlier records might already have reached the sink. A failure before acknowledgment
+can cause redelivery of those earlier records too. Use stable record IDs and
+make sinks tolerate duplicates. Broker retries can also repeat publications.
 
 ## Behaviour worth knowing
 
-- **A reader waits; it does not finish.** An empty poll means "nothing yet", not "no
-  more data" (unlike a file). A reader started before its producer keeps running and
-  picks up messages as they arrive; to end a run that would otherwise wait forever, stop
-  the process. A reader only stops on its own when the broker reports the source as gone
-  (for example a deleted subscription or queue), at which point it closes its stream and
-  the run ends.
-- **Messages are acknowledged after they are processed.** A batch is acknowledged only
-  once every record in it has been published downstream, so a crash mid-batch leaves the
-  rest to be redelivered (at-least-once). For SQS, "acknowledge" means deleting the
-  messages.
-- **Writers batch by `chunk_size`.** A writer flushes to the broker when its input
-  buffer reaches `chunk_size` records, and flushes whatever is left over when the run
-  ends. `chunk_size` defaults to `None`, so a writer with no `chunk_size` buffers every
-  record in memory and publishes them all at the end rather than streaming during the
-  run — set `chunk_size` (for example `chunk_size=1` for live per-record publishing) to
-  stream. For SQS the effective size is capped at 10 messages per send, the broker
-  limit.
+- **Readers keep polling** when no messages arrive. Stop the process to end a
+  continuous run. A reader also closes its stream if the broker reports that
+  the source is gone. SQS returns at most ten messages per receive.
+- **Writers buffer records** until `chunk_size` is reached. The SNS writer makes
+  one publish call per record. With the default `chunk_size=None`, records can
+  accumulate indefinitely on a continuous stream. Normal completion flushes the
+  remaining buffer. Cancellation, errors or abrupt shutdown can lose buffered
+  records, even when the reader has already acknowledged them.
 - **Failures are retried with backoff.** Transient broker errors trigger a reconnect and
   retry; permanent errors (such as `AccessDenied`) fail immediately. Override the policy
   with the `retry_policy` argument, e.g.

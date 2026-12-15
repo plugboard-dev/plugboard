@@ -126,7 +126,7 @@ class MessageDataWriter(DataWriter):
         Args:
             field_names: The names of the fields to include in messages.
             topic: The topic/queue to write to.
-            chunk_size: Optional; The number of records to batch into a single send.
+            chunk_size: Optional; The number of records that triggers a flush.
             retry_policy: The backoff policy for retrying failed broker calls.
             job_id: Optional; The job ID to attach to outgoing messages. Defaults to the
                 active Plugboard job ID.
@@ -227,8 +227,8 @@ class MessageDataWriter(DataWriter):
     async def destroy(self) -> None:
         """Destroys the `MessageDataWriter` and disconnects from the broker.
 
-        Any send still in flight is awaited rather than cancelled, so buffered data is
-        not lost on teardown.
+        Waits for an in-flight send. Only normal run completion flushes any
+        remaining buffered records.
         """
         if self._task is not None:
             try:
