@@ -33,7 +33,7 @@ First we need to define the events that are going to get used in the model. Each
 
 So far all of our process models have run step-by-step until completion. When a model contains event-driven components, we need a way to tell them to stop at the end of the simulation, otherwise they will stay running and listening for events forever.
 
-In this example, our `Random` component will drive the process by generating input random values. The Python and YAML examples both set `seed=42` to generate the same sequence on each run. Omit the seed to try a different sequence each time. When it has completed `iters` iterations, we call `self.io.close()` to stop the model, causing other components in the model to shutdown.
+In this example, our `Random` component will drive the process by generating input random values. The Python and YAML examples both set `seed=42` to generate the same sequence on each run. Omit the seed to try a different sequence each time. After `iters` draws, `Random` closes its stream at the start of the next step. Plugboard writes outputs after each step returns, so closing during the last draw would prevent the detector from seeing it.
 
 ```python
 --8<-- "examples/tutorials/005_events/hello_events.py:source-component"

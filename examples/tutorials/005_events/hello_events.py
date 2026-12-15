@@ -53,10 +53,11 @@ class Random(Component):
         self.completed_iters = 0
 
     async def step(self) -> None:
-        self.completed_iters += 1
-        self.value = self._rng.random()
         if self.completed_iters >= self.max_iters:
             await self.io.close()
+            return
+        self.completed_iters += 1
+        self.value = self._rng.random()
 # --8<-- [end:source-component]
 
 
