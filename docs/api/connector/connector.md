@@ -1,8 +1,10 @@
+For connector configuration fields, see [`ConnectorSpec`][plugboard_schemas.ConnectorSpec].
+
 ::: plugboard.connector
     options:
       members:
       - Connector
-      - ConnectorSpec
+      - ConnectorBuilder
       - Channel
       - AsyncioConnector
       - AsyncioChannel

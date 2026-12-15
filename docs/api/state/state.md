@@ -3,5 +3,6 @@
       members:
       - StateBackend
       - DictStateBackend
-      - MultiprocessingStateBackend
+      - PostgresStateBackend
+      - RayStateBackend
       - SqliteStateBackend

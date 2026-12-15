@@ -1,4 +1,4 @@
-If you enjoy learning by following examples, we recommend diving straight into the [tutorials](../../examples/tutorials/hello-world/) section. All of the tutorials and demos can be found in our [Github repo](https://github.com/plugboard-dev/plugboard/tree/main/examples).
+If you enjoy learning by following examples, we recommend diving straight into the [tutorials](../examples/tutorials/hello-world.md) section. All of the tutorials and demos can be found in our [Github repo](https://github.com/plugboard-dev/plugboard/tree/main/examples).
 
 This section introduces some of the key concepts in Plugboard and how to apply them when building your own models.
 
